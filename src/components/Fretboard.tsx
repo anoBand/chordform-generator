@@ -1,10 +1,12 @@
 import React from 'react';
 
-type Degree = '1' | 'b2' | '2' | 'b3' | '3' | '4' | 'b5' | '5' | 'b6' | '6' | 'b7' | '7';
+type Degree = '1' | 'b2' | '2' | 'b3' | '3' | '4' | 'b5' | '5' | 'b6' | '6' | 'b7' | '7' | '#1' | '#2' | '#4' | '#5' | '#6';
 
-const DEGREE_LABELS: Degree[] = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
+const DEGREE_LABELS_FLAT: Degree[] = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
+const DEGREE_LABELS_SHARP: Degree[] = ['1', '#1', '2', '#2', '3', '4', '#4', '5', '#5', '6', '#6', '7'];
 
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const NOTE_NAMES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const NOTE_NAMES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 interface FretboardProps {
   tuning: string[];
@@ -14,6 +16,7 @@ interface FretboardProps {
   selectedNotes: Record<string, Degree | null>;
   activeNoteKey: string | null;
   onToggleNote: (stringIdx: number, fretIdx: number) => void;
+  accidentalMode: 'flat' | 'sharp';
 }
 
 const Fretboard: React.FC<FretboardProps> = ({
@@ -23,14 +26,46 @@ const Fretboard: React.FC<FretboardProps> = ({
   startingFret,
   selectedNotes,
   activeNoteKey,
-  onToggleNote
+  onToggleNote,
+  accidentalMode
 }) => {
-  // ... (getPitch, findRootPitch, getDegreeLabel, getAbsoluteNoteName logic stays same)
-  
+  const DEGREE_LABELS = accidentalMode === 'flat' ? DEGREE_LABELS_FLAT : DEGREE_LABELS_SHARP;
+  const NOTE_NAMES = accidentalMode === 'flat' ? NOTE_NAMES_FLAT : NOTE_NAMES_SHARP;
+
+  // Find the lowest and highest strings that have selected notes
+  const getNoteStats = () => {
+    const keys = Object.keys(selectedNotes);
+    if (keys.length === 0) return { lowestKey: null, highestKey: null };
+
+    let lowestKey = null;
+    let highestKey = null;
+    let maxSIdx = -1; // Highest string index (Lower pitch, e.g., 5 for Low E)
+    let minSIdx = 100; // Lowest string index (Higher pitch, e.g., 0 for High E)
+
+    keys.forEach(key => {
+      const [sIdx] = key.split('-').map(Number);
+      if (sIdx > maxSIdx) {
+        maxSIdx = sIdx;
+        lowestKey = key;
+      }
+      if (sIdx < minSIdx) {
+        minSIdx = sIdx;
+        highestKey = key;
+      }
+    });
+
+    return { lowestKey, highestKey };
+  };
+
+  const { lowestKey, highestKey } = getNoteStats();
+
   // Calculate pitch of a point
   const getPitch = (stringIdx: number, fretIdx: number) => {
     const openNoteName = tuning[stringIdx];
-    const openPitch = NOTE_NAMES.indexOf(openNoteName.replace('b', '#'));
+    // Normalize input tuning to match MIDI indices (C=0)
+    const normalizedName = openNoteName.replace('b', 'b').replace('#', '#');
+    // Simple lookup that handles both sharp and flat inputs for tuning
+    const openPitch = [...NOTE_NAMES_SHARP, ...NOTE_NAMES_FLAT].indexOf(normalizedName) % 12;
     const absoluteFret = (startingFret || 0) + fretIdx;
     return openPitch + absoluteFret;
   };
@@ -84,7 +119,6 @@ const Fretboard: React.FC<FretboardProps> = ({
       <div className="relative bg-slate-50/50 rounded-2xl border border-slate-200 p-6 flex flex-col justify-between h-80">
         {tuning.map((note, sIdx) => {
           // String thickness: tuning[0] is High E (thin), tuning[5] is Low E (thick)
-          // i=0 -> 1px, i=5 -> 3.5px
           const thickness = 1 + (sIdx * 0.5);
           
           return (
@@ -123,21 +157,26 @@ const Fretboard: React.FC<FretboardProps> = ({
                         onClick={() => onToggleNote(sIdx, fIdx)}
                         className="flex-1 flex items-center justify-center cursor-pointer group relative"
                       >
-                        {/* Fret Wire (Vertical) - only for the first row to draw across all? 
-                            Actually better to draw it in a separate layer or as a border.
-                            Using border-r on segments. */}
                         <div className="absolute right-0 top-0 bottom-0 w-[1px] bg-slate-200 group-last:hidden" />
 
                         {isSelected ? (
                           <div className={`
-                            w-8 h-8 rounded-full flex flex-col items-center justify-center text-[10px] font-bold shadow-xl transition-all scale-110 z-20
-                            ${selectedNotes[key] 
+                            w-8 h-8 rounded-full flex flex-col items-center justify-center font-bold shadow-xl transition-all scale-110 z-20
+                            ${key === lowestKey 
                               ? 'bg-blue-600 text-white ring-2 ring-white' 
-                              : 'bg-white text-slate-900 border border-slate-200'}
+                              : key === highestKey
+                                ? 'bg-blue-300 text-blue-900 ring-2 ring-white'
+                                : 'bg-white text-slate-900 border border-slate-200'}
                             ${activeNoteKey === key ? 'ring-2 ring-yellow-400 ring-offset-2' : ''}
                           `}>
-                            <span>{degree}</span>
-                            {noteName && <span className="text-[7px] opacity-80 -mt-1 uppercase">{noteName}</span>}
+                            {startingFret !== null ? (
+                              <span className="text-xs">{noteName}</span>
+                            ) : (
+                              <>
+                                <span className="text-[10px]">{degree}</span>
+                                {noteName && <span className="text-[7px] opacity-80 -mt-1">{noteName}</span>}
+                              </>
+                            )}
                           </div>
                         ) : (
                           <div className="w-1.5 h-1.5 rounded-full bg-white ring-2 ring-blue-400/20 shadow-sm opacity-0 group-hover:opacity-100 transition-all z-20 scale-125" />

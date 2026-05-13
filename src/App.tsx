@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import Fretboard from './components/Fretboard'
 
-type Degree = '1' | 'b2' | '2' | 'b3' | '3' | '4' | 'b5' | '5' | 'b6' | '6' | 'b7' | '7';
+type Degree = '1' | 'b2' | '2' | 'b3' | '3' | '4' | 'b5' | '5' | 'b6' | '6' | 'b7' | '7' | '#1' | '#2' | '#4' | '#5' | '#6';
 
-const DEGREE_LABELS: Degree[] = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
+const DEGREE_LABELS_FLAT: Degree[] = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
+const DEGREE_LABELS_SHARP: Degree[] = ['1', '#1', '2', '#2', '3', '4', '#4', '5', '#5', '6', '#6', '7'];
 
 function App() {
   // Global Settings
+  const [accidentalMode, setAccidentalMode] = useState<'flat' | 'sharp'>('flat');
   const [interactionMode, setInteractionMode] = useState<'edit' | 'assign'>('edit');
   const [tuning, setTuning] = useState<string[]>(['E', 'A', 'D', 'G', 'B', 'E'].reverse());
   const [numFrets, setNumFrets] = useState<number>(3);
@@ -16,23 +18,42 @@ function App() {
   const [selectedNotes, setSelectedNotes] = useState<Record<string, Degree | null>>({});
   const [lastClickedKey, setLastClickedKey] = useState<string | null>(null);
 
+  const degrees = accidentalMode === 'flat' ? DEGREE_LABELS_FLAT : DEGREE_LABELS_SHARP;
+
   const handleInteraction = (sIdx: number, fIdx: number) => {
     const key = `${sIdx}-${fIdx}`;
     
-    if (interactionMode === 'edit') {
+    // Auto-switch to edit mode if clicking an empty spot in assign mode
+    let currentMode = interactionMode;
+    if (currentMode === 'assign' && !selectedNotes.hasOwnProperty(key)) {
+      setInteractionMode('edit');
+      currentMode = 'edit';
+    }
+
+    if (currentMode === 'edit') {
       setSelectedNotes(prev => {
         const next = { ...prev };
+        
+        // If the specific key is already there, toggle it off
         if (next.hasOwnProperty(key)) {
           delete next[key];
           if (lastClickedKey === key) setLastClickedKey(null);
         } else {
+          // One note per string: remove any other note on the same string index
+          Object.keys(next).forEach(existingKey => {
+            const [existingSIdx] = existingKey.split('-').map(Number);
+            if (existingSIdx === sIdx) {
+              delete next[existingKey];
+            }
+          });
+          
           next[key] = null;
           setLastClickedKey(key);
         }
         return next;
       });
     } else {
-      // Assign Mode: Only set as reference if the note exists
+      // Assign Mode (only reached if note exists due to auto-switch above)
       if (selectedNotes.hasOwnProperty(key)) {
         setLastClickedKey(key);
       }
@@ -41,6 +62,9 @@ function App() {
 
   const handleAssignDegree = (degree: Degree) => {
     if (!lastClickedKey) return;
+    
+    // Automatically switch back to Relative mode when assigning a degree
+    setStartingFret(null);
     
     setSelectedNotes(prev => {
       const next: Record<string, Degree | null> = {};
@@ -104,12 +128,21 @@ function App() {
              <div className="flex-1 w-full">
                <Fretboard 
                   tuning={tuning}
-                  onTuningChange={setTuning}
+                  onTuningChange={(newTuning) => {
+                    const normalized = newTuning.map(note => {
+                      if (note.length > 1 && note[1].toLowerCase() === 'b') {
+                        return note[0].toUpperCase() + 'b';
+                      }
+                      return note.toUpperCase();
+                    });
+                    setTuning(normalized);
+                  }}
                   numFrets={numFrets}
                   startingFret={startingFret}
                   selectedNotes={selectedNotes}
                   activeNoteKey={lastClickedKey}
                   onToggleNote={handleInteraction}
+                  accidentalMode={accidentalMode}
                />
              </div>
            </div>
@@ -123,21 +156,26 @@ function App() {
               <span className="mr-2">🎵</span> Intervals
             </h3>
             <div className="grid grid-cols-4 gap-2">
-              {DEGREE_LABELS.map(d => (
-                <button
-                  key={d}
-                  onClick={() => handleAssignDegree(d)}
-                  disabled={!lastClickedKey}
-                  className={`
-                    py-2 rounded-lg text-xs font-bold transition-all border
-                    ${!lastClickedKey 
-                      ? 'opacity-20 cursor-not-allowed bg-slate-100 border-transparent' 
-                      : 'bg-blue-500/10 text-blue-600 hover:bg-blue-600 hover:text-white border-blue-500/30'}
-                  `}
-                >
-                  {d}
-                </button>
-              ))}
+              {degrees.map(d => {
+                const isSelected = lastClickedKey && selectedNotes[lastClickedKey] === d;
+                return (
+                  <button
+                    key={d}
+                    onClick={() => handleAssignDegree(d)}
+                    disabled={!lastClickedKey}
+                    className={`
+                      py-2 rounded-lg text-xs font-bold transition-all
+                      ${!lastClickedKey 
+                        ? 'opacity-20 cursor-not-allowed bg-slate-100' 
+                        : isSelected
+                          ? 'bg-blue-600 text-white shadow-md'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}
+                    `}
+                  >
+                    {d}
+                  </button>
+                );
+              })}
             </div>
             {!lastClickedKey && (
               <p className="mt-4 text-[10px] text-slate-400 italic text-center">Click a note on the fretboard to assign a degree.</p>
@@ -146,10 +184,21 @@ function App() {
 
           {/* Settings Panel */}
           <section className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="sm:col-span-2 mb-2">
+            <div className="sm:col-span-2 mb-2 flex justify-between items-center">
                <h3 className="text-lg font-semibold flex items-center">
                 <span className="mr-2">⚙️</span> Configuration
                </h3>
+               {/* Accidental Toggle */}
+               <div className="flex bg-slate-100 rounded-lg p-1 text-[10px] font-bold">
+                 <button 
+                  onClick={() => setAccidentalMode('flat')}
+                  className={`px-3 py-1 rounded-md transition-all ${accidentalMode === 'flat' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-400'}`}
+                 >Flat (b)</button>
+                 <button 
+                  onClick={() => setAccidentalMode('sharp')}
+                  className={`px-3 py-1 rounded-md transition-all ${accidentalMode === 'sharp' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-400'}`}
+                 >Sharp (#)</button>
+               </div>
             </div>
             
             <div>
