@@ -6,6 +6,9 @@ type Degree = '1' | 'b2' | '2' | 'b3' | '3' | '4' | 'b5' | '5' | 'b6' | '6' | 'b
 const DEGREE_LABELS_FLAT: Degree[] = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
 const DEGREE_LABELS_SHARP: Degree[] = ['1', '#1', '2', '#2', '3', '4', '#4', '5', '#5', '6', '#6', '7'];
 
+const NOTE_NAMES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const NOTE_NAMES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
 function App() {
   // Global Settings
   const [accidentalMode, setAccidentalMode] = useState<'flat' | 'sharp'>('flat');
@@ -19,6 +22,37 @@ function App() {
   const [lastClickedKey, setLastClickedKey] = useState<string | null>(null);
 
   const degrees = accidentalMode === 'flat' ? DEGREE_LABELS_FLAT : DEGREE_LABELS_SHARP;
+
+  // Helper to get the degree of a specific key
+  const getDegreeForKey = (key: string) => {
+    if (selectedNotes[key]) return selectedNotes[key];
+    
+    // Calculate if root exists
+    const getPitch = (sIdx: number, fIdx: number) => {
+      const openNoteName = tuning[sIdx];
+      const openPitch = [...NOTE_NAMES_SHARP, ...NOTE_NAMES_FLAT].indexOf(openNoteName) % 12;
+      return openPitch + (startingFret || 0) + fIdx;
+    };
+
+    let rootPitch: number | null = null;
+    for (const k in selectedNotes) {
+      if (selectedNotes[k]) {
+        const [sIdx, fIdx] = k.split('-').map(Number);
+        const pitch = getPitch(sIdx, fIdx);
+        const semitonesFromRoot = degrees.indexOf(selectedNotes[k]!);
+        rootPitch = (pitch - semitonesFromRoot + 120) % 12;
+        break;
+      }
+    }
+
+    if (rootPitch === null) return null;
+    const [sIdx, fIdx] = key.split('-').map(Number);
+    const pitch = getPitch(sIdx, fIdx);
+    const diff = (pitch - rootPitch + 120) % 12;
+    return degrees[diff];
+  };
+
+  const currentActiveDegree = lastClickedKey ? getDegreeForKey(lastClickedKey) : null;
 
   const handleInteraction = (sIdx: number, fIdx: number) => {
     const key = `${sIdx}-${fIdx}`;
@@ -157,7 +191,7 @@ function App() {
             </h3>
             <div className="grid grid-cols-4 gap-2">
               {degrees.map(d => {
-                const isSelected = lastClickedKey && selectedNotes[lastClickedKey] === d;
+                const isSelected = currentActiveDegree === d;
                 return (
                   <button
                     key={d}
