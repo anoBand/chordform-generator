@@ -133,7 +133,7 @@ const Fretboard: React.FC<FretboardProps> = ({
                             w-8 h-8 rounded-full flex flex-col items-center justify-center text-[10px] font-bold shadow-xl transition-all scale-110 z-20
                             ${selectedNotes[key] 
                               ? 'bg-blue-600 text-white ring-2 ring-white' 
-                              : 'bg-slate-800 text-white'}
+                              : 'bg-white text-slate-900 border border-slate-200'}
                             ${activeNoteKey === key ? 'ring-2 ring-yellow-400 ring-offset-2' : ''}
                           `}>
                             <span>{degree}</span>
@@ -150,12 +150,6 @@ const Fretboard: React.FC<FretboardProps> = ({
             </div>
           );
         })}
-      </div>
-
-      {/* Tip */}
-      <div className="mt-6 flex justify-center items-center gap-2 text-slate-400 italic">
-         <div className="w-1.5 h-1.5 rounded-full bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.6)]" />
-         <p className="text-[11px]">Yellow ring indicates the active reference for intervals.</p>
       </div>
     </div>
   );

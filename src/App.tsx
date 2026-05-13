@@ -7,6 +7,7 @@ const DEGREE_LABELS: Degree[] = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6'
 
 function App() {
   // Global Settings
+  const [interactionMode, setInteractionMode] = useState<'edit' | 'assign'>('edit');
   const [tuning, setTuning] = useState<string[]>(['E', 'A', 'D', 'G', 'B', 'E'].reverse());
   const [numFrets, setNumFrets] = useState<number>(3);
   const [startingFret, setStartingFret] = useState<number | null>(null);
@@ -15,19 +16,27 @@ function App() {
   const [selectedNotes, setSelectedNotes] = useState<Record<string, Degree | null>>({});
   const [lastClickedKey, setLastClickedKey] = useState<string | null>(null);
 
-  const handleToggleNote = (sIdx: number, fIdx: number) => {
+  const handleInteraction = (sIdx: number, fIdx: number) => {
     const key = `${sIdx}-${fIdx}`;
-    setSelectedNotes(prev => {
-      const next = { ...prev };
-      if (next.hasOwnProperty(key)) {
-        delete next[key];
-        if (lastClickedKey === key) setLastClickedKey(null);
-      } else {
-        next[key] = null;
+    
+    if (interactionMode === 'edit') {
+      setSelectedNotes(prev => {
+        const next = { ...prev };
+        if (next.hasOwnProperty(key)) {
+          delete next[key];
+          if (lastClickedKey === key) setLastClickedKey(null);
+        } else {
+          next[key] = null;
+          setLastClickedKey(key);
+        }
+        return next;
+      });
+    } else {
+      // Assign Mode: Only set as reference if the note exists
+      if (selectedNotes.hasOwnProperty(key)) {
         setLastClickedKey(key);
       }
-      return next;
-    });
+    }
   };
 
   const handleAssignDegree = (degree: Degree) => {
@@ -44,12 +53,34 @@ function App() {
 
   return (
     <div className="bg-slate-50 text-slate-900 min-h-screen p-4 md:p-8 font-sans transition-colors duration-300">
-      <header className="max-w-5xl mx-auto mb-8 flex justify-between items-center">
+      <header className="max-w-5xl mx-auto mb-8 flex justify-between items-end">
         <div className="text-left">
           <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-emerald-500">
             Guitar Chord Form Generator
           </h1>
           <p className="text-slate-500 text-sm md:text-base">Interactive guitar chord visualization for high-fret voicings.</p>
+        </div>
+
+        {/* Interaction Mode Toggle */}
+        <div className="flex bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
+          <button
+            onClick={() => setInteractionMode('edit')}
+            className={`p-2 rounded-lg transition-all ${interactionMode === 'edit' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:bg-slate-50'}`}
+            title="Edit Mode: Add/Remove Notes"
+          >
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="12" r="8" />
+            </svg>
+          </button>
+          <button
+            onClick={() => setInteractionMode('assign')}
+            className={`p-2 rounded-lg transition-all ${interactionMode === 'assign' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:bg-slate-50'}`}
+            title="Assign Mode: Set Reference"
+          >
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <circle cx="12" cy="12" r="8" />
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -78,7 +109,7 @@ function App() {
                   startingFret={startingFret}
                   selectedNotes={selectedNotes}
                   activeNoteKey={lastClickedKey}
-                  onToggleNote={handleToggleNote}
+                  onToggleNote={handleInteraction}
                />
              </div>
            </div>
